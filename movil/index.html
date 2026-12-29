@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07060F" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F4F4F4" media="(prefers-color-scheme: light)">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>NEXUS</title>
+<style>
+  :root { --bg:#07060F; --card:#100D20; --card2:#17132C; --borde:#2A2150; --texto:#F4F2FF; --muted:#9C97BC; --rojo:#E06C6C; --verde:#6CC08B;
+          --ambar:#E5B94E; --btn:#5B38E8; --btn-t:#FFF; color-scheme: dark; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#F4F4F4; --card:#FFF; --card2:#EFEFEF; --borde:#D6D6D6; --texto:#111; --muted:#666; --rojo:#B83232; --verde:#267042;
+            --ambar:#8F5F00; --btn:#111; --btn-t:#FFF; color-scheme: light; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--texto); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #estado { position: sticky; top: 0; z-index: 5; padding: calc(env(safe-area-inset-top) + 6px) 16px 6px; font-size: 12px; color: var(--muted);
+            background: var(--bg); border-bottom: 1px solid var(--borde); text-align: center; }
+  #vista { padding: 8px 16px calc(96px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 14px 0 4px; } h2 { font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; }
+  p { margin: 6px 0; } .muted { color: var(--muted); font-size: 13px; }
+  .tarjeta { background: var(--card); border: 1px solid var(--borde); border-radius: 14px; padding: 14px; margin: 10px 0; }
+  .fila { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; margin: 6px 0; }
+  .fila.tocable { cursor: pointer; } .info { flex: 1; min-width: 0; display: flex; flex-direction: column; } .info b { overflow-wrap: anywhere; }
+  .tachado { text-decoration: line-through; color: var(--muted); }
+  .c-vencido { color: var(--rojo); } .c-hoy { color: var(--ambar); } .verde { color: var(--verde); } .rojo { color: var(--rojo); }
+  input, select, textarea { width: 100%; font: inherit; color: var(--texto); background: var(--card2); border: 1px solid var(--borde); border-radius: 10px; padding: 11px 12px; margin: 5px 0; }
+  textarea { resize: vertical; min-height: 40vh; } input[type=checkbox], input[type=radio] { width: auto; margin: 0 6px 0 0; }
+  .dos { display: flex; gap: 10px; } .dos > * { flex: 1; } .check, .radio { display: flex; align-items: center; padding: 8px 0; }
+  .btn { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 11px 16px; background: var(--btn); color: var(--btn-t); margin: 6px 0; cursor: pointer; }
+  .btn.sec { background: var(--card2); color: var(--texto); border: 1px solid var(--borde); } .btn.peligro { background: transparent; color: var(--rojo); border: 1px solid var(--rojo); }
+  .form .btn, .captura .btn { width: 100%; } .captura { display: flex; gap: 8px; align-items: center; } .captura input { margin: 0; } .captura .btn { width: auto; margin: 0; }
+  .chk, .icono { font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 6px 8px; font-size: 20px; } .chk { color: var(--texto); }
+  .resumen { display: flex; justify-content: space-between; gap: 8px; } .resumen > div { display: flex; flex-direction: column; } .resumen b { font-size: 17px; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; } .chip { flex: none; font: inherit; font-size: 13px; color: var(--muted);
+           background: var(--card); border: 1px solid var(--borde); border-radius: 18px; padding: 6px 14px; cursor: pointer; }
+  .chip.on { color: var(--btn-t); background: var(--btn); border-color: var(--btn); font-weight: 600; }
+  .mini { width: 46px; height: 46px; border-radius: 8px; object-fit: cover; background: var(--card2); flex: none; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+  .grande { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; background: var(--card2); margin: 10px 0; }
+  .galeria { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; } .foto { width: 100%; border-radius: 12px; background: var(--card2); min-height: 40px; }
+  img.sin { opacity: .5; } .centrado { text-align: center; } a.btn { display: inline-block; text-decoration: none; text-align: center; }
+  .modal { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .modal .caja { background: var(--card); border: 1px solid var(--borde); border-radius: 16px; padding: 20px; max-width: 420px; width: 100%; }
+  .modal .caja .btn { width: 100%; } .toast { position: fixed; left: 16px; right: 16px; bottom: calc(90px + env(safe-area-inset-bottom)); z-index: 21;
+    background: var(--btn); color: var(--btn-t); padding: 12px 16px; border-radius: 12px; text-align: center; font-size: 14px; }
+  .vacio { color: var(--muted); text-align: center; padding: 18px 0; } .aviso { color: var(--ambar); font-size: 13px; }
+  .barra { display: flex; justify-content: space-between; } .buscar { margin: 12px 0; }
+  .fab { position: fixed; right: 20px; bottom: calc(84px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 28px; border: 0; font-size: 30px;
+         background: var(--btn); color: var(--btn-t); box-shadow: 0 4px 14px rgba(0,0,0,.35); cursor: pointer; }
+  .vincular { text-align: center; padding-top: calc(40px + env(safe-area-inset-top)); } .vincular input { text-align: center; font-size: 22px; letter-spacing: .15em; }
+  nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--card); border-top: 1px solid var(--borde); padding-bottom: env(safe-area-inset-bottom); z-index: 6; }
+  nav[hidden], #estado[hidden] { display: none; }
+  nav button { flex: 1; font: inherit; font-size: 11px; background: none; border: 0; color: var(--muted); padding: 12px 0 10px; cursor: pointer; }
+  nav button.activa { color: var(--texto); font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="estado" role="status" aria-live="polite"></div>
+<main id="vista"></main>
+<nav id="nav" hidden>
+  <button data-nav="hoy">Hoy</button><button data-nav="ideas">Ideas</button><button data-nav="recordatorios">Recordar</button>
+  <button data-nav="finanzas">Finanzas</button><button data-nav="archivos">Archivos</button><button data-nav="mas">Más</button>
+</nav>
+<script src="nativo-config.js"></script>
+<script src="nucleo.js"></script>
+<script src="nube.js"></script>
+<script src="nativo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

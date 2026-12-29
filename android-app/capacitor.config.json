@@ -1,0 +1,11 @@
+{
+  "appId": "com.nexus.organizador",
+  "appName": "NEXUS",
+  "webDir": "www",
+  "backgroundColor": "#0D0D0D",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "LocalNotifications": { "smallIcon": "ic_stat_nexus", "iconColor": "#7C5CFF" }
+  }
+}
