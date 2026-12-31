@@ -39,7 +39,7 @@
   function crear({ url, clave, refresh = "", usuario = "", pedirRed }) {
     const base = validarUrl(url);
     const red = pedirRed || ((u, o) => fetch(u, o));
-    const s = { url: base, clave, refresh, usuario, token: "" };
+    const s = { url: base, clave, refresh, usuario, token: "", expira: 0, alRenovar: null };
 
     async function pedir(metodo, ruta, cuerpo, cabeceras) {
       const headers = Object.assign({ apikey: clave, "Content-Type": "application/json" }, cabeceras || {});
@@ -51,12 +51,16 @@
     }
 
     async function json(metodo, ruta, cuerpo, cabeceras, correctos) {
-      const r = await pedir(metodo, ruta, cuerpo, cabeceras);
+      if (s.token && Date.now() >= s.expira) await renovar();
+      let r = await pedir(metodo, ruta, cuerpo, cabeceras);
+      if ((r.status === 401 || r.status === 403) && s.token) { await renovar(); r = await pedir(metodo, ruta, cuerpo, cabeceras); }
       if (r.status === 404 && ruta.includes("nexus_estado")) throw new Error("Falta ejecutar supabase/nexus.sql en tu proyecto.");
       if (r.status === 401 || r.status === 403) throw Object.assign(new Error("Sesión no válida."), { sesion: true });
       if (!(correctos || [200, 201]).includes(r.status)) throw new Error("Supabase respondió con un error (" + r.status + ").");
       return { status: r.status, cuerpo: r.status === 409 ? null : await r.json() };
     }
+
+    const renovar = () => sesion("refresh_token", { refresh_token: s.refresh });
 
     async function sesion(tipo, cuerpo) {
       const r = await pedir("POST", "/auth/v1/token?grant_type=" + tipo, cuerpo);
@@ -65,11 +69,13 @@
       if (r.status !== 200) throw new Error("No se pudo iniciar sesión (" + r.status + ").");
       const d = await r.json();
       s.token = d.access_token; s.refresh = d.refresh_token; s.usuario = d.user.id;
+      s.expira = Date.now() + ((d.expires_in || 3600) - 120) * 1000;
+      if (s.alRenovar) s.alRenovar();
     }
 
     return Object.assign(s, {
       iniciar: (correo, contrasena) => sesion("password", { email: String(correo).trim(), password: contrasena }),
-      renovar: () => sesion("refresh_token", { refresh_token: s.refresh }),
+      renovar,
       async leerVersion() {
         const { cuerpo } = await json("GET", "/rest/v1/nexus_estado?select=version");
         return cuerpo.length ? cuerpo[0].version : null;

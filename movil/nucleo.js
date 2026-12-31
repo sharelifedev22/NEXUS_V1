@@ -323,7 +323,7 @@
   function filaRecordatorio(r, hoy, hecho) {
     const b = hecho ? "hecho" : bucket(r.fecha, hoy);
     return `<div class="fila"><button class="chk" data-acc="rec-${hecho ? "deshacer" : "hecho"}" data-id="${esc(r.id)}" aria-label="${hecho ? "Deshacer" : "Completar"}">${hecho ? "✓" : "○"}</button>` +
-      `<div class="info"><b class="${hecho ? "tachado" : ""}">${esc(r.titulo)}</b><span class="muted c-${b}">${esc(cuando(r, hoy))}</span></div>` +
+      `<div class="info tocable" data-acc="rec-editar" data-id="${esc(r.id)}"><b class="${hecho ? "tachado" : ""}">${esc(r.titulo)}</b><span class="muted c-${b}">${esc(cuando(r, hoy))}</span></div>` +
       `<button class="icono" data-acc="rec-borrar" data-id="${esc(r.id)}" aria-label="Eliminar">✕</button></div>`;
   }
 
@@ -405,6 +405,7 @@
     return `<h1>Hoy</h1><p class="muted">${esc(fechaLarga(ctx.hoy))}</p>` +
       `<form class="tarjeta captura" data-form="captura"><input name="texto" placeholder="Captura rápida: escribe una idea" autocomplete="off" required><button class="btn">Guardar</button></form>` +
       `<h2>Recordatorios</h2>` + (urgentes.length + proximos.length ? urgentes.concat(proximos).map((r) => filaRecordatorio(r, ctx.hoy, false)).join("") : vacio("Nada pendiente para hoy.")) +
+      (d.archivos.length ? `<h2>Archivos recientes</h2>` + d.archivos.slice().sort((a, b) => (a.creado < b.creado ? 1 : -1)).slice(0, 3).map((a) => filaArchivo(a, d.carpetas)).join("") : "") +
       `<h2>Notas fijadas</h2>` + (fijadas.length ? fijadas.map(filaNota).join("") : vacio("Fija notas en NEXUS para verlas aquí.")) +
       `<h2>Esta semana</h2><div class="tarjeta resumen"><div><span class="muted">Ingresos</span><b class="verde">${esc(dinero(s.ing, ctx.moneda))}</b></div>` +
       `<div><span class="muted">Gastos</span><b class="rojo">${esc(dinero(s.gas, ctx.moneda))}</b></div><div><span class="muted">Balance</span><b class="${s.bal < 0 ? "rojo" : "verde"}">${esc(dinero(s.bal, ctx.moneda))}</b></div></div>`;
@@ -424,15 +425,17 @@
       `<textarea name="texto" placeholder="Escribe aquí…" rows="12">${esc(n.texto || "")}</textarea>` +
       ((n.imagenes || []).length ? `<div class="galeria">${n.imagenes.map((f) => `<img class="foto" data-medio="imagen" data-nombre="${esc(f)}" data-w="900" alt="">`).join("")}</div>` : "") +
       `<label class="check"><input type="checkbox" name="fijada" ${n.fijada ? "checked" : ""}> Fijada</label>` +
-      (nueva ? "" : `<button type="button" class="btn peligro" data-acc="nota-borrar" data-id="${esc(n.id)}">Eliminar</button>`) + `</form>`;
+      (nueva ? "" : `<button type="button" class="btn sec" data-acc="compartir" data-id="${esc(n.id)}">Compartir</button> <button type="button" class="btn peligro" data-acc="nota-borrar" data-id="${esc(n.id)}">Eliminar</button>`) + `</form>`;
   }
 
   function vistaRecordatorios(d, ctx) {
     const pend = d.recordatorios.filter((r) => !r.completado).sort((a, b) => (a.fecha + (a.hora || "99:99") < b.fecha + (b.hora || "99:99") ? -1 : 1));
     const hechos = d.recordatorios.filter((r) => r.completado).sort((a, b) => (a.modificado < b.modificado ? 1 : -1)).slice(0, 8);
-    return `<h1>Recordatorios</h1><form class="tarjeta form" data-form="recordatorio"><input name="titulo" placeholder="¿Qué quieres recordar?" autocomplete="off" required>` +
-      `<div class="dos"><input type="date" name="fecha" value="${esc(ctx.hoy)}" required><input type="time" name="hora"></div>` +
-      `<select name="repetir">${REPETICIONES.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select><button class="btn">Añadir</button></form>` +
+    const e = d.recordatorios.find((r) => r.id === ctx.editRec) || {};
+    return `<h1>Recordatorios</h1><form class="tarjeta form" data-form="recordatorio" data-id="${esc(e.id || "")}">${e.id ? "<b>Editar recordatorio</b>" : ""}<input name="titulo" placeholder="¿Qué quieres recordar?" value="${esc(e.titulo || "")}" autocomplete="off" required>` +
+      `<div class="dos"><input type="date" name="fecha" value="${esc(e.fecha || ctx.hoy)}" required><input type="time" name="hora" value="${esc(e.hora || "")}"></div>` +
+      `<select name="repetir">${REPETICIONES.map(([v, t]) => `<option value="${v}" ${v === (e.repetir || "") ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><button class="btn">${e.id ? "Guardar cambios" : "Añadir"}</button>` +
+      (e.id ? `<button type="button" class="btn sec" data-acc="editar-cancelar">Cancelar</button>` : "") + `</form>` +
       (pend.length ? pend.map((r) => filaRecordatorio(r, ctx.hoy, false)).join("") : vacio("Sin recordatorios pendientes.")) +
       (hechos.length ? `<h2>Hechos</h2>` + hechos.map((r) => filaRecordatorio(r, ctx.hoy, true)).join("") : "");
   }
@@ -440,15 +443,60 @@
   function vistaFinanzas(d, ctx) {
     const m = resumenMes(d, ctx.hoy);
     const movs = d.finanzas.slice().sort((a, b) => (a.fecha + a.creado < b.fecha + b.creado ? 1 : -1)).slice(0, 15);
-    const fila = (x) => `<div class="fila"><div class="info"><b>${esc(x.descripcion || x.categoria)}</b><span class="muted">${esc(x.categoria)} · ${esc(x.fecha)}</span></div>` +
+    const e = d.finanzas.find((x) => x.id === ctx.editMov) || {};
+    const fila = (x) => `<div class="fila"><div class="info tocable" data-acc="mov-editar" data-id="${esc(x.id)}"><b>${esc(x.descripcion || x.categoria)}</b><span class="muted">${esc(x.categoria)} · ${esc(x.fecha)}</span></div>` +
       `<b class="${x.tipo === "ingreso" ? "verde" : "rojo"}">${x.tipo === "ingreso" ? "+" : "−"}${esc(dinero(x.monto, ctx.moneda))}</b>` +
       `<button class="icono" data-acc="mov-borrar" data-id="${esc(x.id)}" aria-label="Eliminar">✕</button></div>`;
     return `<h1>Finanzas</h1><div class="tarjeta resumen"><div><span class="muted">Ingresos del mes</span><b class="verde">${esc(dinero(m.ing, ctx.moneda))}</b></div>` +
       `<div><span class="muted">Gastos del mes</span><b class="rojo">${esc(dinero(m.gas, ctx.moneda))}</b></div><div><span class="muted">Balance</span><b class="${m.bal < 0 ? "rojo" : "verde"}">${esc(dinero(m.bal, ctx.moneda))}</b></div></div>` +
-      `<form class="tarjeta form" data-form="movimiento"><div class="dos"><label class="radio"><input type="radio" name="tipo" value="gasto" checked> Gasto</label>` +
-      `<label class="radio"><input type="radio" name="tipo" value="ingreso"> Ingreso</label></div><input name="monto" inputmode="decimal" placeholder="Monto" autocomplete="off" required>` +
-      `<select name="categoria">${CATEGORIAS.map((c) => `<option>${esc(c)}</option>`).join("")}</select><input name="descripcion" placeholder="Descripción (opcional)" autocomplete="off"><button class="btn">Registrar</button></form>` +
+      `<form class="tarjeta form" data-form="movimiento" data-id="${esc(e.id || "")}">${e.id ? "<b>Editar movimiento</b>" : ""}<div class="dos"><label class="radio"><input type="radio" name="tipo" value="gasto" ${e.tipo === "ingreso" ? "" : "checked"}> Gasto</label>` +
+      `<label class="radio"><input type="radio" name="tipo" value="ingreso" ${e.tipo === "ingreso" ? "checked" : ""}> Ingreso</label></div><input name="monto" inputmode="decimal" placeholder="Monto" value="${e.id ? esc(montoEditable(e.monto, ctx.moneda)) : ""}" autocomplete="off" required>` +
+      `<select name="categoria">${[...new Set(CATEGORIAS.concat(e.categoria ? [e.categoria] : []))].map((c) => `<option ${c === e.categoria ? "selected" : ""}>${esc(c)}</option>`).join("")}</select><input name="descripcion" placeholder="Descripción (opcional)" value="${esc(e.descripcion || "")}" autocomplete="off"><button class="btn">${e.id ? "Guardar cambios" : "Registrar"}</button>` +
+      (e.id ? `<button type="button" class="btn sec" data-acc="editar-cancelar">Cancelar</button>` : "") + `</form>` +
       `<h2>Últimos movimientos</h2>` + (movs.length ? movs.map(fila).join("") : vacio("Aún no hay movimientos."));
+  }
+
+  function montoEditable(monto, moneda) {
+    const coma = /,\d{2}(\D*)$/.test(dinero(1.5, moneda));
+    return coma ? String(monto).replace(".", ",") : String(monto);
+  }
+
+  function luminancia(rgb) {
+    const [r, g, b] = rgb.map((c) => { const x = c / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  function hslRgb(h, s, l) {
+    const f = (n) => { const k = (n + h * 12) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+    return [f(0), f(8), f(4)];
+  }
+
+  function colorPrincipal(pixeles) {
+    const cubos = new Map();
+    for (let i = 0; i < pixeles.length; i += 4) {
+      const [r, g, b] = [pixeles[i], pixeles[i + 1], pixeles[i + 2]];
+      const max = Math.max(r, g, b), sat = max ? (max - Math.min(r, g, b)) / max : 0;
+      const llave = (r >> 5) + "," + (g >> 5) + "," + (b >> 5);
+      const c = cubos.get(llave) || { peso: 0, n: 0, r: 0, g: 0, b: 0 };
+      c.peso += 0.03 + sat * sat * (max / 255); c.n += 1; c.r += r; c.g += g; c.b += b;
+      cubos.set(llave, c);
+    }
+    let mejor = null;
+    for (const c of cubos.values()) if (!mejor || c.peso > mejor.peso) mejor = c;
+    return mejor ? [mejor.r / mejor.n, mejor.g / mejor.n, mejor.b / mejor.n].map(Math.round) : [110, 76, 245];
+  }
+
+  function temaDe(rgb) {
+    const [r, g, b] = rgb.map((c) => c / 255), max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+    let h = 0;
+    if (d) h = (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4) / 6;
+    const k = max && d / max >= 0.12 ? 1 : 0;
+    let l = 0.6;
+    while (1.05 / (luminancia(hslRgb(h, 0.7 * k, l)) + 0.05) < 4.7) l -= 0.02;
+    const hex = (s, luz) => "#" + hslRgb(h, s * k, luz).map((c) => c.toString(16).padStart(2, "0")).join("");
+    return { "--btn": hex(0.7, l), "--btn-t": "#ffffff", "--bg": hex(0.4, 0.05), "--card": hex(0.35, 0.1) + "d9",
+      "--card2": hex(0.3, 0.14), "--borde": hex(0.4, 0.26), "--texto": "#f6f5ff", "--muted": "#c3c0d6",
+      "--rojo": "#ff7a93", "--verde": "#4ee3a8", "--ambar": "#f5c05c" };
   }
 
   function vistaNativo(ctx) {
@@ -460,7 +508,9 @@
   }
 
   function vistaMas(d, ctx) {
-    return `<h1>Más</h1>${ctx.nativo ? vistaNativo(ctx) : ""}<div class="tarjeta"><p><b>Sincronización</b></p><p class="muted">${esc(ctx.estado || "")}</p>` +
+    return `<h1>Más</h1>${ctx.nativo ? vistaNativo(ctx) : ""}<div class="tarjeta"><p><b>Fondo y colores</b></p><p class="muted">Elige una imagen y la app toma sus colores.</p><input type="file" accept="image/*" data-in="fondo">` +
+      (ctx.fondo ? `<button class="btn sec" data-acc="fondo-quitar">Quitar fondo</button>` : "") + `</div>` +
+      `<div class="tarjeta"><p><b>Sincronización</b></p><p class="muted">${esc(ctx.estado || "")}</p>` +
       `<button class="btn" data-acc="sync">Sincronizar ahora</button></div>` +
       `<div class="tarjeta"><p class="muted">${d.notas.length} ideas · ${d.recordatorios.length} recordatorios · ${d.finanzas.length} movimientos · ${d.archivos.length} archivos en este teléfono.</p>` +
       `<p class="muted">Los cambios se guardan aquí y se envían a tu nube cuando hay conexión.</p><button class="btn peligro" data-acc="desvincular">Cerrar sesión</button></div>`;
@@ -479,6 +529,6 @@
     proximaOcurrencia, dinero, leerMonto, vacios, normalizarDatos, crear, actualizar, borrar, completarRecordatorio,
     fusionar, norm, bucket, resumenSemana, resumenMes, fechaLarga, esc, listaNotas, vistaHoy, vistaIdeas, vistaNota,
     vistaRecordatorios, vistaFinanzas, vistaMas, vistaVincular, vistaArchivos, vistaArchivo, filtrarArchivos, tipoArchivo, tamano,
-    FILTROS_ARCHIVO, idAviso, avisosPendientes, compararVersiones, elegirApk, vistaNativo,
+    FILTROS_ARCHIVO, idAviso, avisosPendientes, compararVersiones, elegirApk, vistaNativo, montoEditable, colorPrincipal, temaDe, luminancia,
   };
 });

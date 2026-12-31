@@ -54,6 +54,12 @@
     setTimeout(() => t.remove(), 3500);
   }
 
+  NN.compartir = async (texto) => {
+    const S = plugin("Share");
+    if (!S) return;
+    try { await S.share({ text: texto, dialogTitle: "Compartir" }); } catch (e) { return; }
+  };
+
   function abrir(url) { const B = plugin("Browser"); if (B) B.open({ url }); else window.open(url, "_system"); }
 
   function dialogo(info) {

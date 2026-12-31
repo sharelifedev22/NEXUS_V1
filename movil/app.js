@@ -15,6 +15,8 @@
   let cuenta = leer(K_SB);
   let cliente = null;
   let vista = "hoy", editando = null, q = "", errorVincular = "", sincronizando = false, aviso = "", temporizador = null;
+  let otra = false, editRec = "", editMov = "";
+  const K_FONDO = "nexus_movil_fondo";
   let qa = "", tipoA = "Todos", carpetaA = "", archivoAbierto = null;
 
   function guardar() {
@@ -31,7 +33,7 @@
   }
 
   async function conectarCliente() {
-    if (!cliente) cliente = S.crear(cuenta);
+    if (!cliente) { cliente = S.crear(cuenta); cliente.alRenovar = guardarCuenta; }
     if (!cliente.token) { await cliente.renovar(); guardarCuenta(); }
     return cliente;
   }
@@ -48,8 +50,43 @@
     return meta.ultima_sync ? `Sincronizado ${hace(meta.ultima_sync)}` : "Aún sin sincronizar";
   }
 
-  const ctx = () => ({ hoy: N.fechaLocal(), moneda: meta.moneda, q, qa, tipoA, carpetaA, estado: textoEstado(),
+  const ctx = () => ({ hoy: N.fechaLocal(), moneda: meta.moneda, q, qa, tipoA, carpetaA, editRec, editMov, fondo: !!localStorage.getItem(K_FONDO), estado: textoEstado(),
     nativo, version: NN && NN.version, servidor: cuenta && cuenta.correo, avisos: NN && NN.estadoAvisos });
+
+  function aplicarFondo() {
+    const f = leer(K_FONDO), raiz = document.documentElement;
+    if (!raiz) return;
+    for (const v of Object.keys(N.temaDe([110, 76, 245]))) raiz.style.removeProperty(v);
+    document.body.style.background = "";
+    if (!f) return;
+    for (const [v, c] of Object.entries(N.temaDe(f.color))) raiz.style.setProperty(v, c);
+    document.body.style.background = `linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.65)), url(${f.imagen}) center / cover fixed`;
+  }
+
+  async function elegirFondo(archivo) {
+    try {
+      const foto = await createImageBitmap(archivo);
+      const escala = Math.min(1, 1440 / Math.max(foto.width, foto.height));
+      const lienzo = document.createElement("canvas");
+      lienzo.width = Math.round(foto.width * escala); lienzo.height = Math.round(foto.height * escala);
+      lienzo.getContext("2d").drawImage(foto, 0, 0, lienzo.width, lienzo.height);
+      const mini = document.createElement("canvas");
+      mini.width = mini.height = 64;
+      mini.getContext("2d").drawImage(foto, 0, 0, 64, 64);
+      const color = N.colorPrincipal(mini.getContext("2d").getImageData(0, 0, 64, 64).data);
+      localStorage.setItem(K_FONDO, JSON.stringify({ imagen: lienzo.toDataURL("image/jpeg", 0.8), color }));
+      aplicarFondo();
+      pintar();
+    } catch (e) { alert("No pude usar esa imagen."); }
+  }
+
+  async function compartir(id) {
+    const n = datos.notas.find((x) => x.id === id);
+    if (!n) return;
+    const texto = [n.titulo, n.texto].filter(Boolean).join("\n\n");
+    if (NN && NN.compartir) await NN.compartir(texto);
+    else if (typeof navigator !== "undefined" && navigator.share) await navigator.share({ text: texto }).catch(() => {});
+  }
 
   function pintarEstado() { const e = $("estado"); if (e) e.textContent = textoEstado(); }
 
@@ -139,11 +176,12 @@
     guardar();
     pintar();
     clearTimeout(temporizador);
-    temporizador = setTimeout(sincronizar, 1500);
+    temporizador = setTimeout(sincronizar, 500);
   }
 
   async function sincronizar() {
-    if (!cuenta || sincronizando) return;
+    if (!cuenta) return;
+    if (sincronizando) { otra = true; return; }
     sincronizando = true;
     aviso = "";
     pintarEstado();
@@ -169,6 +207,7 @@
     }
     sincronizando = false;
     if (repintar && !escribiendo()) pintar(); else pintarEstado();
+    if (otra) { otra = false; temporizador = setTimeout(sincronizar, 300); }
   }
 
   async function vincular(direccion, llave, correo, contrasena) {
@@ -197,6 +236,11 @@
     "nota-nueva": () => { editando = {}; vista = "nota"; pintar(); },
     "nota-borrar": (id) => { if (confirm("¿Eliminar esta idea?")) { N.borrar(datos, "notas", id); editando = null; vista = "ideas"; cambiar(); } },
     "volver": () => { editando = null; vista = "ideas"; pintar(); },
+    "rec-editar": (id) => { editRec = id; vista = "recordatorios"; pintar(); window.scrollTo && window.scrollTo(0, 0); },
+    "mov-editar": (id) => { editMov = id; vista = "finanzas"; pintar(); window.scrollTo && window.scrollTo(0, 0); },
+    "editar-cancelar": () => { editRec = ""; editMov = ""; pintar(); },
+    "compartir": (id) => compartir(id),
+    "fondo-quitar": () => { localStorage.removeItem(K_FONDO); aplicarFondo(); pintar(); },
     "archivos-tipo": (id) => { tipoA = id || "Todos"; pintar(); },
     "archivo-abrir": (id) => { archivoAbierto = id; vista = "archivo"; pintar(); },
     "volver-archivos": () => { archivoAbierto = null; vista = "archivos"; pintar(); },
@@ -232,14 +276,19 @@
       if (!titulo || !fecha) return;
       const campos = { titulo, fecha, hora: campo(f, "hora"), repetir };
       if (repetir === "mensual" || repetir === "anual") campos.dia = Number(fecha.slice(8, 10));
-      N.crear(datos, "recordatorios", campos);
+      if (f.dataset.id) N.actualizar(datos, "recordatorios", f.dataset.id, campos);
+      else N.crear(datos, "recordatorios", campos);
+      editRec = "";
       cambiar();
     },
     movimiento(f) {
       const monto = N.leerMonto(campo(f, "monto"), meta.moneda);
       if (monto === null || monto === 0) { alert("Escribe un monto válido, mayor que cero."); return; }
-      N.crear(datos, "finanzas", { tipo: campo(f, "tipo") === "ingreso" ? "ingreso" : "gasto", monto, categoria: campo(f, "categoria") || "Otros",
-        descripcion: campo(f, "descripcion").trim(), fecha: hoy() });
+      const campos = { tipo: campo(f, "tipo") === "ingreso" ? "ingreso" : "gasto", monto, categoria: campo(f, "categoria") || "Otros",
+        descripcion: campo(f, "descripcion").trim() };
+      if (f.dataset.id) N.actualizar(datos, "finanzas", f.dataset.id, campos);
+      else N.crear(datos, "finanzas", { ...campos, fecha: hoy() });
+      editMov = "";
       cambiar();
     },
     vincular(f) { return vincular(campo(f, "url"), campo(f, "clave"), campo(f, "correo"), campo(f, "contrasena")); },
@@ -247,7 +296,7 @@
 
   document.addEventListener("click", (e) => {
     const n = e.target.closest("[data-nav]");
-    if (n) { vista = n.dataset.nav; editando = null; pintar(); return; }
+    if (n) { vista = n.dataset.nav; editando = null; editRec = ""; editMov = ""; pintar(); return; }
     const a = e.target.closest("[data-acc]");
     if (a && acciones[a.dataset.acc]) acciones[a.dataset.acc](a.dataset.id, a);
   });
@@ -265,8 +314,12 @@
   });
 
   window.addEventListener("online", sincronizar);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { pintar(!escribiendo()); sincronizar(); } });
-  setInterval(() => { if (!document.hidden) sincronizar(); }, 60000);
+  document.addEventListener("change", (e) => {
+    if (e.target.dataset && e.target.dataset.in === "fondo" && e.target.files && e.target.files[0]) elegirFondo(e.target.files[0]);
+  });
+  aplicarFondo();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pintar(!escribiendo()); clearTimeout(temporizador); sincronizar(); });
+  setInterval(() => { if (!document.hidden) sincronizar(); }, 8000);
   if (NN) NN.alRepintar = () => { if (vista === "mas") pintar(); };
   if (nativo && NN.iniciar) NN.iniciar(() => datos);
   pintar();
