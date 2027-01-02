@@ -30,16 +30,24 @@
     return N.idAviso(t) + ":" + t.length;
   }
 
+  function clave(nombre) {
+    if (/^[A-Za-z0-9_ .\-()'!*&$@=;:+,]+$/.test(nombre) && !nombre.startsWith("u8-")) return nombre;
+    const m = /^(.*)\.([A-Za-z0-9]{1,8})$/.exec(nombre);
+    const hex = Array.from(new TextEncoder().encode(m ? m[1] : nombre), (b) => b.toString(16).padStart(2, "0")).join("");
+    return "u8-" + hex + (m ? "." + m[2] : "");
+  }
+
   function rutaMedio(usuario, tipo, nombre, ancho) {
     const carpeta = tipo === "imagen" ? "imagenes" : "archivos";
-    if (ancho && Number(ancho) <= 900 && ES_IMAGEN.test(nombre)) return `${usuario}/miniaturas/${carpeta}-${nombre}.jpg`;
-    return `${usuario}/${carpeta}/${nombre}`;
+    if (ancho && Number(ancho) <= 900 && ES_IMAGEN.test(nombre)) return `${usuario}/miniaturas/${clave(`${carpeta}-${nombre}.jpg`)}`;
+    return `${usuario}/${carpeta}/${clave(nombre)}`;
   }
 
   function crear({ url, clave, refresh = "", usuario = "", pedirRed }) {
     const base = validarUrl(url);
     const red = pedirRed || ((u, o) => fetch(u, o));
-    const s = { url: base, clave, refresh, usuario, token: "", expira: 0, alRenovar: null };
+    const clave_ = clave;
+    const s = { url: base, clave: clave_, refresh, usuario, token: "", expira: 0, alRenovar: null };
 
     async function pedir(metodo, ruta, cuerpo, cabeceras) {
       const headers = Object.assign({ apikey: clave, "Content-Type": "application/json" }, cabeceras || {});
@@ -93,6 +101,15 @@
           { datos, version: Number(version) + 1, actualizado: N.ahora() }, { Prefer: "return=representation" }, [200]);
         return cuerpo.length > 0;
       },
+      async subir(ruta, contenido, tipo) {
+        if (s.token && Date.now() >= s.expira) await renovar();
+        const url = base + "/storage/v1/object/nexus/" + ruta.split("/").map(encodeURIComponent).join("/");
+        const enviar = () => red(url, { method: "POST", body: contenido,
+          headers: { apikey: clave_, Authorization: "Bearer " + s.token, "Content-Type": tipo || "application/octet-stream", "x-upsert": "true" } });
+        let r = await enviar();
+        if (r.status === 401 || r.status === 403) { await renovar(); r = await enviar(); }
+        if (r.status !== 200 && r.status !== 201) throw new Error("No se pudo subir (" + r.status + ").");
+      },
       async firmar(rutas) {
         const { cuerpo } = await json("POST", "/storage/v1/object/sign/nexus", { expiresIn: 600, paths: rutas });
         const salida = {};
@@ -127,5 +144,5 @@
     throw new Error("Otro dispositivo está sincronizando; inténtalo de nuevo.");
   }
 
-  return { validarUrl, canonico, huella, rutaMedio, crear, sincronizar };
+  return { validarUrl, canonico, huella, clave, rutaMedio, crear, sincronizar };
 });

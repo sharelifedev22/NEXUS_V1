@@ -363,10 +363,10 @@
     const lista = filtrarArchivos(d.archivos, { q: ctx.qa, tipo: ctx.tipoA || "Todos", carpeta: ctx.carpetaA || "" });
     const carpetas = d.carpetas.slice().sort((a, b) => (norm(a.nombre) < norm(b.nombre) ? -1 : 1));
     const opciones = [["", "Todas las carpetas"], ["__sin__", "Sin carpeta"]].concat(carpetas.map((c) => [c.id, c.nombre]));
-    return `<h1>Archivos</h1><input class="buscar" data-in="buscar-archivos" placeholder="Buscar nombre o etiqueta" value="${esc(ctx.qa || "")}" autocomplete="off">` +
+    return `<h1>Archivos</h1><div class="dos"><label class="btn">＋ Subir archivo<input type="file" multiple hidden data-in="subir"></label><label class="btn sec">📷 Tomar foto<input type="file" accept="image/*" capture="environment" hidden data-in="subir"></label></div><input class="buscar" data-in="buscar-archivos" placeholder="Buscar nombre o etiqueta" value="${esc(ctx.qa || "")}" autocomplete="off">` +
       `<div class="chips">${FILTROS_ARCHIVO.map((t) => `<button class="chip ${(ctx.tipoA || "Todos") === t ? "on" : ""}" data-acc="archivos-tipo" data-id="${esc(t)}">${esc(t)}</button>`).join("")}</div>` +
       (carpetas.length ? `<select data-in="carpeta-archivos">${opciones.map(([v, t]) => `<option value="${esc(v)}" ${v === (ctx.carpetaA || "") ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>` : "") +
-      (lista.length ? lista.map((a) => filaArchivo(a, d.carpetas)).join("") : vacio(d.archivos.length ? "Ningún archivo coincide." : "Aún no hay archivos. Se añaden desde NEXUS en la PC.")) +
+      (lista.length ? lista.map((a) => filaArchivo(a, d.carpetas)).join("") : vacio(d.archivos.length ? "Ningún archivo coincide." : "Aún no hay archivos.")) +
       `<p class="muted centrado">${d.archivos.length} archivos en la PC</p>`;
   }
 
@@ -379,7 +379,7 @@
       : tipo === "Audio" ? `<audio class="grande" controls preload="metadata" data-medio="archivo" data-nombre="${nombre}"></audio>` : "";
     return `<div class="barra"><button class="btn sec" data-acc="volver-archivos">‹ Volver</button></div><h1>${esc(a.nombre)}</h1>` +
       `<p class="muted">${esc(tipo)} · ${esc(tamano(a.tamano))}${carpeta ? " · " + esc(carpeta.nombre) : ""}${(a.etiquetas || []).length ? " · " + a.etiquetas.map((t) => "#" + esc(t)).join(" ") : ""}</p>` +
-      medio + `<a class="btn" data-medio="archivo" data-nombre="${nombre}" target="_blank" rel="noopener" download>${tipo === "Imágenes" || tipo === "Videos" || tipo === "Audio" ? "Guardar en el teléfono" : "Abrir / descargar"}</a>`;
+      medio + `<button class="btn" data-acc="archivo-compartir" data-id="${esc(a.id)}">Compartir</button> <a class="btn sec" data-medio="archivo" data-nombre="${nombre}" target="_blank" rel="noopener" download>${tipo === "Imágenes" || tipo === "Videos" || tipo === "Audio" ? "Guardar en el teléfono" : "Abrir / descargar"}</a>`;
   }
 
   function listaNotas(notas, q) {
@@ -507,13 +507,87 @@
       `<button class="btn sec" data-acc="buscar-actualizacion">Buscar actualización</button></div>`;
   }
 
+  function nuevoArchivo(d, original, tamano) {
+    const limpio = String(original || "").replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").replace(/^\.+/, "").slice(-120) || "archivo";
+    const usados = new Set(d.archivos.map((a) => a.archivo.toLowerCase()));
+    const m = /^(.*?)(\.[^.]*)?$/.exec(limpio);
+    let nombre = limpio;
+    for (let i = 2; usados.has(nombre.toLowerCase()); i++) nombre = `${m[1]} (${i})${m[2] || ""}`;
+    const t = ahora();
+    const ficha = { id: nuevoId(), nombre, archivo: nombre, carpeta: "", etiquetas: [], tamano: Number(tamano) || 0, creado: t, modificado: t };
+    d.archivos.push(ficha);
+    return ficha;
+  }
+
+  function buscarTodo(d, q) {
+    const f = norm(String(q || "").trim());
+    const si = (...textos) => !!f && norm(textos.filter(Boolean).join(" ")).includes(f);
+    return {
+      notas: d.notas.filter((n) => !n.archivada && si(n.titulo, n.texto, ...(n.etiquetas || []))),
+      recordatorios: d.recordatorios.filter((r) => si(r.titulo, r.nota)),
+      finanzas: d.finanzas.filter((m) => si(m.descripcion, m.categoria)),
+      archivos: d.archivos.filter((a) => si(a.nombre, ...(a.etiquetas || []))),
+    };
+  }
+
+  const resultado = (acc, id, titulo, detalle) =>
+    `<div class="fila tocable" data-acc="${acc}" data-id="${esc(id)}"><div class="info"><b>${esc(titulo)}</b><span class="muted">${esc(detalle)}</span></div></div>`;
+
+  function vistaBuscar(d, ctx) {
+    const r = buscarTodo(d, ctx.qt);
+    const grupos = [
+      ["Ideas", r.notas.map((n) => resultado("nota-abrir", n.id, n.titulo || "Sin título", String(n.texto || "").slice(0, 60)))],
+      ["Recordatorios", r.recordatorios.map((x) => resultado("rec-editar", x.id, x.titulo, `${x.fecha} ${x.hora || ""}`))],
+      ["Finanzas", r.finanzas.map((x) => resultado("mov-editar", x.id, x.descripcion || x.categoria, `${x.fecha} · ${dinero(x.monto, ctx.moneda)}`))],
+      ["Archivos", r.archivos.map((x) => resultado("archivo-abrir", x.id, x.nombre, tamano(x.tamano)))],
+    ];
+    const html = grupos.filter(([, l]) => l.length).map(([t, l]) => `<h2>${t}</h2>${l.slice(0, 30).join("")}`).join("");
+    return `<h1>Buscar</h1><input class="buscar" data-in="buscar-todo" placeholder="Busca en todo NEXUS" value="${esc(ctx.qt || "")}" autocomplete="off">` +
+      (html || vacio(ctx.qt ? "Sin resultados." : "Escribe para buscar ideas, recordatorios, gastos y archivos."));
+  }
+
+  function vistaDatos(d, ctx) {
+    const hechos = d.recordatorios.filter((r) => r.completado).length;
+    const pct = d.recordatorios.length ? Math.round((100 * hechos) / d.recordatorios.length) : 0;
+    const partes = [["Ideas", d.notas.length, "#8a6cff"], ["Recordatorios", d.recordatorios.length, "#ff5c7a"], ["Movimientos", d.finanzas.length, "#3ddc97"], ["Archivos", d.archivos.length, "#6fa8ff"]];
+    const total = partes.reduce((n, p) => n + p[1], 0) || 1;
+    let desde = 0;
+    const dona = partes.map(([, n, c]) => { const ini = desde; desde += (100 * n) / total; return `${c} ${ini}% ${desde}%`; }).join(",");
+    const dias = [];
+    for (let i = 13; i >= 0; i--) {
+      const dia = sumarDias(ctx.hoy, -i);
+      dias.push([d.notas, d.recordatorios, d.finanzas, d.archivos].reduce((n, l) => n + l.filter((x) => String(x.creado).slice(0, 10) === dia).length, 0));
+    }
+    const maximo = Math.max(...dias, 1);
+    const gastos = {};
+    for (const m of d.finanzas) if (m.tipo !== "ingreso" && String(m.fecha).startsWith(ctx.hoy.slice(0, 7))) gastos[m.categoria] = (gastos[m.categoria] || 0) + m.monto;
+    const mayor = Math.max(...Object.values(gastos), 1);
+    return `<h1>Estadísticas</h1><div class="tarjeta resumen"><div><span class="muted">Hechos</span><b class="verde">${pct}%</b></div><div><span class="muted">Ideas</span><b>${d.notas.length}</b></div><div><span class="muted">Archivos</span><b>${d.archivos.length}</b></div></div>` +
+      `<h2>Actividad de 14 días</h2><div class="tarjeta barras">${dias.map((n) => `<i style="height:${Math.max(4, Math.round((100 * n) / maximo))}%"></i>`).join("")}</div>` +
+      `<h2>Distribución</h2><div class="tarjeta dona-caja"><div class="dona" style="background:conic-gradient(${dona})"></div><div>${partes.map(([t, n, c]) => `<p><span style="color:${c}">●</span> ${t}: ${n}</p>`).join("")}</div></div>` +
+      `<h2>Gastos del mes</h2>` + (Object.keys(gastos).length ? Object.entries(gastos).sort((x, y) => y[1] - x[1]).map(([c, v]) =>
+        `<div class="tarjeta"><div class="barra"><span>${esc(c)}</span><b>${esc(dinero(v, ctx.moneda))}</b></div><div class="medidor"><i style="width:${Math.round((100 * v) / mayor)}%"></i></div></div>`).join("") : vacio("Sin gastos este mes."));
+  }
+
+  function vistaNovedades(lista) {
+    return `<h1>Novedades</h1>` + ((lista || []).map((v) => `<div class="tarjeta"><b>v${esc(v.version)} · ${esc(v.titulo)}</b><p class="muted">${esc(v.fecha)}</p>${v.resumen.map((t) => `<p>• ${esc(t)}</p>`).join("")}</div>`).join("") || vacio("Sin novedades."));
+  }
+
+  function vistaAjustes(ctx) {
+    const opciones = (lista, actual) => lista.map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
+    return `<h1>Ajustes</h1><div class="tarjeta"><b>Moneda</b><p class="muted">Solo para este teléfono.</p><select data-in="moneda">${opciones(Object.keys(MONEDAS).map((m) => [m, m]), ctx.moneda)}</select></div>` +
+      `<div class="tarjeta"><b>Tema</b><select data-in="tema">${opciones([["", "Según el teléfono"], ["oscuro", "Oscuro"], ["claro", "Claro"]], ctx.tema || "")}</select></div>` +
+      `<div class="tarjeta"><b>Abrir en</b><select data-in="inicio">${opciones([["hoy", "Hoy"], ["ideas", "Ideas"], ["recordatorios", "Recordatorios"], ["finanzas", "Finanzas"], ["archivos", "Archivos"]], ctx.inicio || "hoy")}</select></div>` +
+      `<div class="tarjeta"><b>Fondo y colores</b><p class="muted">Elige una imagen y la app toma sus colores.</p><input type="file" accept="image/*" data-in="fondo">` +
+      (ctx.fondo ? `<button class="btn sec" data-acc="fondo-quitar">Quitar fondo</button>` : "") + `</div>`;
+  }
+
   function vistaMas(d, ctx) {
-    return `<h1>Más</h1>${ctx.nativo ? vistaNativo(ctx) : ""}<div class="tarjeta"><p><b>Fondo y colores</b></p><p class="muted">Elige una imagen y la app toma sus colores.</p><input type="file" accept="image/*" data-in="fondo">` +
-      (ctx.fondo ? `<button class="btn sec" data-acc="fondo-quitar">Quitar fondo</button>` : "") + `</div>` +
-      `<div class="tarjeta"><p><b>Sincronización</b></p><p class="muted">${esc(ctx.estado || "")}</p>` +
-      `<button class="btn" data-acc="sync">Sincronizar ahora</button></div>` +
-      `<div class="tarjeta"><p class="muted">${d.notas.length} ideas · ${d.recordatorios.length} recordatorios · ${d.finanzas.length} movimientos · ${d.archivos.length} archivos en este teléfono.</p>` +
-      `<p class="muted">Los cambios se guardan aquí y se envían a tu nube cuando hay conexión.</p><button class="btn peligro" data-acc="desvincular">Cerrar sesión</button></div>`;
+    return `<h1>Más</h1><div class="mosaico">${[["buscar", "🔍", "Buscar"], ["datos", "📊", "Estadísticas"], ["novedades", "✨", "Novedades"], ["ajustes", "⚙️", "Ajustes"]]
+      .map(([v, i, t]) => `<button class="tarjeta" data-acc="ir" data-id="${v}"><span>${i}</span>${t}</button>`).join("")}</div>${ctx.nativo ? vistaNativo(ctx) : ""}` +
+      `<div class="tarjeta"><p><b>Sincronización</b></p><p class="muted">${esc(ctx.estado || "")}</p><button class="btn" data-acc="sync">Sincronizar ahora</button></div>` +
+      `<div class="tarjeta"><p class="muted">${d.notas.length} ideas · ${d.recordatorios.length} recordatorios · ${d.finanzas.length} movimientos · ${d.archivos.length} archivos</p>` +
+      `<button class="btn peligro" data-acc="desvincular">Cerrar sesión</button></div>`;
   }
 
   function vistaVincular(error) {
@@ -529,6 +603,6 @@
     proximaOcurrencia, dinero, leerMonto, vacios, normalizarDatos, crear, actualizar, borrar, completarRecordatorio,
     fusionar, norm, bucket, resumenSemana, resumenMes, fechaLarga, esc, listaNotas, vistaHoy, vistaIdeas, vistaNota,
     vistaRecordatorios, vistaFinanzas, vistaMas, vistaVincular, vistaArchivos, vistaArchivo, filtrarArchivos, tipoArchivo, tamano,
-    FILTROS_ARCHIVO, idAviso, avisosPendientes, compararVersiones, elegirApk, vistaNativo, montoEditable, colorPrincipal, temaDe, luminancia,
+    FILTROS_ARCHIVO, idAviso, avisosPendientes, compararVersiones, elegirApk, vistaNativo, nuevoArchivo, buscarTodo, vistaBuscar, vistaDatos, vistaNovedades, vistaAjustes, montoEditable, colorPrincipal, temaDe, luminancia,
   };
 });

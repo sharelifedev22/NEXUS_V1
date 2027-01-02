@@ -12,7 +12,7 @@
   :root { --bg:#07060F; --card:#100D20; --card2:#17132C; --borde:#2A2150; --texto:#F4F2FF; --muted:#9C97BC; --rojo:#E06C6C; --verde:#6CC08B;
           --ambar:#E5B94E; --btn:#5B38E8; --btn-t:#FFF; color-scheme: dark; }
   @media (prefers-color-scheme: light) {
-    :root { --bg:#F4F4F4; --card:#FFF; --card2:#EFEFEF; --borde:#D6D6D6; --texto:#111; --muted:#666; --rojo:#B83232; --verde:#267042;
+    :root:not([data-tema="oscuro"]) { --bg:#F4F4F4; --card:#FFF; --card2:#EFEFEF; --borde:#D6D6D6; --texto:#111; --muted:#666; --rojo:#B83232; --verde:#267042;
             --ambar:#8F5F00; --btn:#111; --btn-t:#FFF; color-scheme: light; }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -47,6 +47,13 @@
   .modal .caja .btn { width: 100%; } .toast { position: fixed; left: 16px; right: 16px; bottom: calc(90px + env(safe-area-inset-bottom)); z-index: 21;
     background: var(--btn); color: var(--btn-t); padding: 12px 16px; border-radius: 12px; text-align: center; font-size: 14px; }
   .info.tocable { cursor: pointer; }
+  :root[data-tema="claro"] { --bg:#F4F4F4; --card:#FFF; --card2:#EFEFEF; --borde:#D6D6D6; --texto:#111; --muted:#666; --rojo:#B83232; --verde:#267042;
+            --ambar:#8F5F00; --btn:#111; --btn-t:#FFF; color-scheme: light; }
+  .mosaico { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .mosaico .tarjeta { margin: 0; font: inherit; color: var(--texto); display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; } .mosaico span { font-size: 28px; }
+  .barras { display: flex; align-items: flex-end; gap: 4px; height: 110px; } .barras i { flex: 1; background: var(--btn); border-radius: 4px 4px 0 0; }
+  .dona-caja { display: flex; align-items: center; gap: 18px; } .dona { width: 110px; height: 110px; border-radius: 50%; flex: none; -webkit-mask: radial-gradient(circle, transparent 55%, #000 56%); mask: radial-gradient(circle, transparent 55%, #000 56%); }
+  .medidor { height: 8px; background: var(--card2); border-radius: 4px; } .medidor i { display: block; height: 100%; background: var(--btn); border-radius: 4px; }
+  label.btn { display: block; text-align: center; }
   .vacio { color: var(--muted); text-align: center; padding: 18px 0; } .aviso { color: var(--ambar); font-size: 13px; }
   .barra { display: flex; justify-content: space-between; } .buscar { margin: 12px 0; }
   .fab { position: fixed; right: 20px; bottom: calc(84px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 28px; border: 0; font-size: 30px;
@@ -66,6 +73,7 @@
   <button data-nav="finanzas">Finanzas</button><button data-nav="archivos">Archivos</button><button data-nav="mas">Más</button>
 </nav>
 <script src="nativo-config.js"></script>
+<script src="novedades.js"></script>
 <script src="nucleo.js"></script>
 <script src="nube.js"></script>
 <script src="nativo.js"></script>

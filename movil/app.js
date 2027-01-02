@@ -16,7 +16,8 @@
   let cliente = null;
   let vista = "hoy", editando = null, q = "", errorVincular = "", sincronizando = false, aviso = "", temporizador = null;
   let otra = false, editRec = "", editMov = "";
-  const K_FONDO = "nexus_movil_fondo";
+  const K_FONDO = "nexus_movil_fondo", K_AJ = "nexus_movil_ajustes", MAXIMO = 50 * 1024 * 1024;
+  let ajustes = {}, qt = "";
   let qa = "", tipoA = "Todos", carpetaA = "", archivoAbierto = null;
 
   function guardar() {
@@ -50,7 +51,7 @@
     return meta.ultima_sync ? `Sincronizado ${hace(meta.ultima_sync)}` : "Aún sin sincronizar";
   }
 
-  const ctx = () => ({ hoy: N.fechaLocal(), moneda: meta.moneda, q, qa, tipoA, carpetaA, editRec, editMov, fondo: !!localStorage.getItem(K_FONDO), estado: textoEstado(),
+  const ctx = () => ({ hoy: N.fechaLocal(), moneda: ajustes.moneda || meta.moneda, qt, tema: ajustes.tema, inicio: ajustes.inicio, q, qa, tipoA, carpetaA, editRec, editMov, fondo: !!localStorage.getItem(K_FONDO), estado: textoEstado(),
     nativo, version: NN && NN.version, servidor: cuenta && cuenta.correo, avisos: NN && NN.estadoAvisos });
 
   function aplicarFondo() {
@@ -78,6 +79,70 @@
       aplicarFondo();
       pintar();
     } catch (e) { alert("No pude usar esa imagen."); }
+  }
+
+  function aplicarTema() {
+    const raiz = document.documentElement;
+    if (raiz && raiz.setAttribute) raiz.setAttribute("data-tema", ajustes.tema || "");
+  }
+
+  async function reducir(archivo) {
+    const foto = await createImageBitmap(archivo);
+    const escala = Math.min(1, 640 / foto.width);
+    const lienzo = document.createElement("canvas");
+    lienzo.width = Math.round(foto.width * escala); lienzo.height = Math.round(foto.height * escala);
+    lienzo.getContext("2d").drawImage(foto, 0, 0, lienzo.width, lienzo.height);
+    return new Promise((ok) => lienzo.toBlob(ok, "image/jpeg", 0.8));
+  }
+
+  async function subirDatos(c) {
+    while (sincronizando) await new Promise((ok) => setTimeout(ok, 200));
+    sincronizando = true;
+    try {
+      const r = await S.sincronizar(c, datos, meta);
+      datos = N.fusionar(datos, r.datos);
+      meta = Object.assign({}, r.meta, { ultima_sync: N.ahora() });
+      guardar();
+    } finally { sincronizando = false; }
+  }
+
+  async function subir(lista) {
+    let fallos = 0;
+    for (const archivo of lista) {
+      if (archivo.size > MAXIMO) { alert(`${archivo.name} pesa más de 50 MB.`); continue; }
+      aviso = `Subiendo ${archivo.name}…`; pintarEstado();
+      let ficha = null;
+      try {
+        const c = await conectarCliente();
+        const nombre = archivo.name === "image.jpg" ? `foto_${N.ahora().slice(0, 19).replace(/[:T]/g, "-")}.jpg` : archivo.name;
+        ficha = N.nuevoArchivo(datos, nombre, archivo.size);
+        guardar();
+        await subirDatos(c);
+        await c.subir(S.rutaMedio(c.usuario, "archivo", ficha.archivo), archivo, archivo.type);
+        if (/\.(png|jpe?g|gif|bmp|webp)$/i.test(ficha.archivo)) {
+          try { await c.subir(S.rutaMedio(c.usuario, "archivo", ficha.archivo, 640), await reducir(archivo), "image/jpeg"); } catch (e) { aviso = ""; }
+        }
+      } catch (e) {
+        fallos++;
+        if (ficha) { N.borrar(datos, "archivos", ficha.id); guardar(); }
+      }
+    }
+    aviso = "";
+    if (fallos) alert("No se pudo subir. Revisa tu conexión e inténtalo de nuevo.");
+    pintar();
+    await sincronizar();
+  }
+
+  async function compartirArchivo(id) {
+    const a = datos.archivos.find((x) => x.id === id);
+    if (!a || !(NN && NN.compartirArchivo)) return;
+    try {
+      const c = await conectarCliente();
+      const ruta = S.rutaMedio(c.usuario, "archivo", a.archivo);
+      const url = (await c.firmar([ruta]))[ruta];
+      if (!url) { alert("Ese archivo aún no está en la nube."); return; }
+      await NN.compartirArchivo(url, a.archivo);
+    } catch (e) { alert("No se pudo compartir. Revisa tu conexión."); }
   }
 
   async function compartir(id) {
@@ -108,8 +173,12 @@
       : vista === "recordatorios" ? N.vistaRecordatorios(datos, c)
       : vista === "finanzas" ? N.vistaFinanzas(datos, c)
       : vista === "mas" ? N.vistaMas(datos, c)
+      : vista === "buscar" ? N.vistaBuscar(datos, c)
+      : vista === "datos" ? N.vistaDatos(datos, c)
+      : vista === "novedades" ? N.vistaNovedades(window.NEXUS_NOVEDADES)
+      : vista === "ajustes" ? N.vistaAjustes(c)
       : N.vistaHoy(datos, c);
-    for (const b of document.querySelectorAll("[data-nav]")) b.classList.toggle("activa", b.dataset.nav === (vista === "nota" ? "ideas" : vista === "archivo" ? "archivos" : vista));
+    for (const b of document.querySelectorAll("[data-nav]")) b.classList.toggle("activa", b.dataset.nav === (vista === "nota" ? "ideas" : vista === "archivo" ? "archivos" : ["buscar", "datos", "novedades", "ajustes"].includes(vista) ? "mas" : vista));
     pintarEstado();
     cargarMedios();
     if (recuperarFoco) {
@@ -240,6 +309,8 @@
     "mov-editar": (id) => { editMov = id; vista = "finanzas"; pintar(); window.scrollTo && window.scrollTo(0, 0); },
     "editar-cancelar": () => { editRec = ""; editMov = ""; pintar(); },
     "compartir": (id) => compartir(id),
+    "archivo-compartir": (id) => compartirArchivo(id),
+    "ir": (id) => { vista = id; pintar(); },
     "fondo-quitar": () => { localStorage.removeItem(K_FONDO); aplicarFondo(); pintar(); },
     "archivos-tipo": (id) => { tipoA = id || "Todos"; pintar(); },
     "archivo-abrir": (id) => { archivoAbierto = id; vista = "archivo"; pintar(); },
@@ -282,7 +353,7 @@
       cambiar();
     },
     movimiento(f) {
-      const monto = N.leerMonto(campo(f, "monto"), meta.moneda);
+      const monto = N.leerMonto(campo(f, "monto"), ctx().moneda);
       if (monto === null || monto === 0) { alert("Escribe un monto válido, mayor que cero."); return; }
       const campos = { tipo: campo(f, "tipo") === "ingreso" ? "ingreso" : "gasto", monto, categoria: campo(f, "categoria") || "Otros",
         descripcion: campo(f, "descripcion").trim() };
@@ -309,15 +380,27 @@
   document.addEventListener("input", (e) => {
     const c = e.target.dataset && e.target.dataset.in;
     if (c === "buscar-notas") { q = e.target.value; pintar(true); }
+    else if (c === "buscar-todo") { qt = e.target.value; pintar("buscar-todo"); }
     else if (c === "buscar-archivos") { qa = e.target.value; pintar("buscar-archivos"); }
     else if (c === "carpeta-archivos") { carpetaA = e.target.value; pintar("carpeta-archivos"); }
   });
 
   window.addEventListener("online", sincronizar);
   document.addEventListener("change", (e) => {
-    if (e.target.dataset && e.target.dataset.in === "fondo" && e.target.files && e.target.files[0]) elegirFondo(e.target.files[0]);
+    const c = e.target.dataset && e.target.dataset.in;
+    if (c === "fondo" && e.target.files && e.target.files[0]) elegirFondo(e.target.files[0]);
+    else if (c === "subir" && e.target.files && e.target.files.length) subir(Array.from(e.target.files));
+    else if (["moneda", "tema", "inicio"].includes(c)) {
+      ajustes = { ...ajustes, [c]: e.target.value };
+      localStorage.setItem(K_AJ, JSON.stringify(ajustes));
+      aplicarTema();
+      pintar();
+    }
   });
   aplicarFondo();
+  ajustes = leer(K_AJ) || {};
+  vista = ajustes.inicio || "hoy";
+  aplicarTema();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) pintar(!escribiendo()); clearTimeout(temporizador); sincronizar(); });
   setInterval(() => { if (!document.hidden) sincronizar(); }, 8000);
   if (NN) NN.alRepintar = () => { if (vista === "mas") pintar(); };

@@ -60,6 +60,14 @@
     try { await S.share({ text: texto, dialogTitle: "Compartir" }); } catch (e) { return; }
   };
 
+  NN.compartirArchivo = async (url, nombre) => {
+    const F = plugin("Filesystem"), S = plugin("Share");
+    if (!F || !S) return;
+    await F.downloadFile({ url, path: nombre, directory: "CACHE" });
+    const { uri } = await F.getUri({ path: nombre, directory: "CACHE" });
+    try { await S.share({ files: [uri], dialogTitle: "Compartir" }); } catch (e) { return; }
+  };
+
   function abrir(url) { const B = plugin("Browser"); if (B) B.open({ url }); else window.open(url, "_system"); }
 
   function dialogo(info) {
